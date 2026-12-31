@@ -178,3 +178,16 @@ Shortcut: `scripts/r01_iterate.py --iteration NNNN --previous PPPP --candidate <
 Exactness before freezing a protocol: `scripts/check_r01_exact_options.py --a <reference options> --b <candidate options> --output artifacts/diagnostics/<new dir>` compares loss and every gradient bitwise on five real batches (options as JSON or a plan path plus `--a-track/--b-track`); add kernel-level synthetic cases only for new kernels. The wrapper's `[drift]` and `[profile]` lines print queue wait, summed preparation, validation, primer, GC, worker CPU and GPU against the reference (`scripts/r01_metrics.py`); read those instead of extracting numbers by hand.
 
 Pitfalls: new option keys must be added to the allowlist in `scripts/gpu_r01_prefetch.py` before freezing a protocol (the protocol freezes the source hash, so a missed key costs an iteration); new source files used by training belong in the `R01SourceWatch` list in `scripts/run_gpu_r01.py`; new track IDs need names in `describe()` in `scripts/report_gpu_r01_next.py`. Exact-parity kernels depend on the NVRTC/PyTorch build: rerun `scripts/check_gpu_row_tiles.py --exact` and `scripts/check_gpu_exact_group_norm.py` after toolkit, driver or PyTorch changes. Close other GPU/CPU-heavy apps before timing runs; background load shifts throughput by several percent.
+
+
+## Small-model-only phase (started 2026-12-31)
+
+Andrew: continue in this repo, only the Small model (no Big or Tiny). Every run from now on uses the
+row55 state-quant recipe (l2i8s4e1c: card rank-2 int8, note rank-1 int8, int4 shifts, E1 tail-energy
+penalty lambda=1.0 stride 8, QAT, 1 decay epoch). Then add card template index and notetype ID as inputs.
+
+* `scripts/build_small_factory_page.py` writes `pages/factory-small.html`, a static Small-only extract of
+  `pages/data/factory-curated.json` (leaders, plan, results, backlog). Re-run it when the JSON changes.
+* The private dataset `open-spaced-repetition/anki-revlogs-private` is readable with the user-level
+  `HF_TOKEN` (no token checked in).
+* This clone has no training data, checkpoints or `wt/` workspaces (manifests refer to C:/Users/jonat/...).
