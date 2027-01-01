@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 from typing import Optional, List, Tuple
 import pandas as pd
-from config import Config
+from config import Config, MAX_REVIEWS_PER_CARD
 from utils import cum_concat
 from fsrs_optimizer import remove_outliers, remove_non_continuous_rows  # type: ignore
 
@@ -66,7 +66,7 @@ class BaseFeatureEngineer(ABC):
 
         # Calculate review count
         df["i"] = df.groupby("card_id").cumcount() + 1
-        df.drop(df[df["i"] > self.config.max_seq_len * 2].index, inplace=True)
+        df.drop(df[df["i"] > MAX_REVIEWS_PER_CARD].index, inplace=True)
 
         # Process time intervals
         df = self._process_time_intervals(df)

@@ -43,6 +43,10 @@ ModelName = Literal[
 ]
 
 
+# Per-card review cap, shared by every pipeline (FSRS baseline features and the RWKV data).
+MAX_REVIEWS_PER_CARD = 256
+
+
 def create_parser():
     parser = argparse.ArgumentParser()
 

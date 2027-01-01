@@ -12,6 +12,7 @@ import random
 from rwkv.config import RWKV_SUBMODULES
 from rwkv.parse_toml import parse_toml
 from rwkv.utils import save_tensor
+from config import MAX_REVIEWS_PER_CARD
 
 CARD_FEATURE_COLUMNS = [
     "scaled_elapsed_days",
@@ -240,6 +241,7 @@ def get_rwkv_data(data_path, user_id, equalize_review_ths=[]):
     df["preset_id_is_nan"] = preset_id_nan_mask.astype(int)
     df.loc[preset_id_nan_mask, "preset_id"] = ID_PLACEHOLDER
     df["i"] = df.groupby("card_id").cumcount() + 1
+    df = df[df["i"] <= MAX_REVIEWS_PER_CARD].reset_index(drop=True)
     df["y"] = df["rating"].map(lambda x: {1: 0, 2: 1, 3: 1, 4: 1}[x])
     df["is_first_review"] = (df["elapsed_days"] == -1).astype(int)
     df["cum_new_cards"] = df["is_first_review"].cumsum()
