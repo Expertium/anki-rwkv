@@ -1,125 +1,157 @@
-﻿"""Build a small, Small-model-only factory page from pages/data/factory-curated.json.
+﻿"""Write pages/factory-small.html: the Small-only view of the live factory data.
+
+The page is a thin client: on every load it fetches the live upstream factory data
+(https://jschoreels.github.io/anki-rwkv/data/factory.json, which GitHub Pages serves with
+Access-Control-Allow-Origin: *), falling back to the copy in this build. It therefore follows
+each factory run without a rebuild, and shows only Small two-head models.
 
 usage: python scripts/build_small_factory_page.py
-Writes pages/factory-small.html (a single static file, no build step).
 """
-import html
-import json
-import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "pages" / "data" / "factory-curated.json"
 OUT = ROOT / "pages" / "factory-small.html"
 
+TEMPLATE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="nav" content="hide">
+<title>Small factory</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #0e1116; color: #d8dee9; font: 15px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
+h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -.01em; }
+h2 { font-size: 17px; margin: 34px 0 8px; color: #9fb3c8; text-transform: uppercase; letter-spacing: .06em; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid #1e2632; vertical-align: top; }
+th { color: #7d8ea3; font-weight: 600; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.nowrap { white-space: nowrap; }
+td.what { color: #c6d0dc; }
+.hint, .sub, .foot { color: #7d8ea3; font-size: 13px; }
+.foot { margin-top: 40px; }
+.box { border: 1px solid #1e2632; border-radius: 6px; padding: 10px 14px; }
+.box p { margin: 4px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Small factory</h1>
+<p class="sub" id="status">Loading factory data&hellip;</p>
 
-def esc(text):
-    return html.escape(str(text or ""), quote=True)
+<h2>Small state size</h2>
+<table>
+<thead><tr><th>Model</th><th class="num">Card state</th><th class="num">Note state</th><th class="num">Per card + note</th></tr></thead>
+<tbody>
+<tr><td>Small, quantized (shipped compact state, 16+ answers)</td><td class="num">1,521 B</td><td class="num">1,315 B</td><td class="num">2,836 B</td></tr>
+<tr><td>Small, unquantized (float32)</td><td class="num">8,960 B</td><td class="num">4,608 B</td><td class="num">13,568 B</td></tr>
+<tr><td>Big, unquantized (float32)</td><td class="num">52,224 B</td><td class="num">34,816 B</td><td class="num">87,040 B</td></tr>
+</tbody>
+</table>
+<p class="hint">Small's quantized state is 97.1% smaller than unquantized Big's card state, 96.2% smaller than its note state, and 96.7% smaller per card + note.</p>
 
+<h2>Last 5 runs</h2>
+<table id="runs">
+<thead><tr><th>Date</th><th class="num">Curve LogLoss</th><th class="num">Instant LogLoss</th><th class="num">Card state</th><th class="num">Note state</th><th>What changed</th></tr></thead>
+<tbody></tbody>
+</table>
 
-def plain(text):
-    text = re.sub(r"<(?:strong|em|b|i)>", "", str(text or ""))
-    return re.sub(r"<[^>]+>", "", text)
+<h2>Current run</h2>
+<div class="box" id="current"></div>
+<h2>Next run</h2>
+<div class="box" id="next"></div>
+<p class="foot" id="foot"></p>
+</main>
+<script>
+const UPSTREAM = 'https://jschoreels.github.io/anki-rwkv/data/factory.json';
+const LOCAL = 'data/factory.json';
+// The source notes carry HTML entities (&rsquo; etc.); decode them before escaping.
+const decode = (s) => String(s ?? '').replace(/&(rsquo|lsquo|ldquo|rdquo|ndash|mdash|minus|nbsp|hellip);/g,
+  (m, n) => ({ rsquo: '\u2019', lsquo: '\u2018', ldquo: '\u201c', rdquo: '\u201d', ndash: '\u2013',
+    mdash: '\u2014', minus: '\u2212', nbsp: ' ', hellip: '\u2026' }[n] ?? m)).replace(/&amp;/g, '&');
+const esc = (s) => String(decode(s)).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const smallRow = (row) => /small/i.test(String(row.track || row.size || ''));
+const instantOnly = (row) => /instant[-\\s]?only/i.test([row.name, row.takeaway, row.detail && row.detail.verdict].join(' '));
+const dateOf = (row) => (row.ended_at ? String(row.ended_at).slice(0, 10) : row.date ? '2026-' + row.date : '');
+// Small's shipped compact state from 2026-11-19 on; the fork default before it.
+const stateSize = (date) => (date >= '2026-11-19' ? [1521, 1315] : [1963, 1567]);
+const bytes = (n) => n.toLocaleString('en-US') + ' B';
 
+async function loadData() {
+  for (const url of [UPSTREAM, LOCAL]) {
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) return { data: await res.json(), source: url };
+    } catch (err) {}
+  }
+  return null;
+}
 
-def is_small(item):
-    if item.get("track") == "small model" or item.get("size") == "Small":
-        return True
-    name = str(item.get("name") or item.get("what") or "")
-    if not re.search(r"\bSmall\b", name):
-        return False
-    return not (re.search(r"\bBig\b", name) or re.search(r"\bTiny\b", name))
+function renderRuns(data) {
+  const past = (data.results || [])
+    .filter((r) => smallRow(r) && !instantOnly(r) && typeof r.curve === 'number' && typeof r.instant === 'number')
+    .sort((a, b) => dateOf(b).localeCompare(dateOf(a)))
+    .slice(0, 5);
+  const body = document.querySelector('#runs tbody');
+  body.innerHTML = past.map((r) => {
+    const [card, note] = stateSize(dateOf(r));
+    return '<tr>' +
+      '<td class="nowrap">' + esc(dateOf(r)) + '</td>' +
+      '<td class="num">' + r.curve.toFixed(5) + '</td>' +
+      '<td class="num">' + r.instant.toFixed(5) + '</td>' +
+      '<td class="num">' + bytes(card) + '</td>' +
+      '<td class="num">' + bytes(note) + '</td>' +
+      '<td class="what">' + esc(r.name || r.takeaway || '') + '</td>' +
+      '</tr>';
+  }).join('') || '<tr><td colspan="6" class="hint">No Small two-head run with recorded log losses.</td></tr>';
+}
 
+function renderNow(data) {
+  const now = data.now || [];
+  const small = now.filter(smallRow);
+  const other = now.filter((r) => !smallRow(r));
+  let html = small.length
+    ? small.map((r) => '<p><b>' + esc(r.id) + '</b> &middot; ' + esc(r.what || '') + '</p>').join('')
+    : '<p>None</p>';
+  if (other.length) {
+    html += '<p class="hint">GPU busy with a non-Small run: ' + other.map((r) => esc((r.id || '') + ' ' + (r.what || ''))).join('; ') + '</p>';
+  }
+  document.getElementById('current').innerHTML = html;
 
-CSS = """
-:root{--bg:#0f1216;--panel:#171c22;--line:#2a323c;--fg:#e6edf3;--muted:#93a1b1;--accent:#5aa9ff}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg)}
-.wrap{max-width:1120px;margin:0 auto;padding:18px 20px 60px}
-h1{font-size:24px;margin:6px 0 2px}h2{font-size:17px;margin:28px 0 8px;color:#c8d4e0}
-.sub{color:var(--muted);font-size:13px;margin:0 0 6px}
-a{color:var(--accent)}
-.row{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:8px 0}
-.row .meta{color:var(--muted);font-size:12px;margin-bottom:2px}
-.row .name{font-weight:600}
-.row .take{color:#d5dde6;font-size:14px;margin-top:3px}
-table{border-collapse:collapse;width:100%;margin-top:6px}
-th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:top}
-th{color:var(--muted);font-weight:500}
-.num{text-align:right;font-variant-numeric:tabular-nums}
-.tag{display:inline-block;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 6px;margin-right:6px}
+  const queued = [...(data.waiting || []), ...((data.graph && data.graph.ready) || [])].filter(smallRow);
+  document.getElementById('next').innerHTML = queued.length
+    ? queued.map((r) => '<p><b>' + esc(r.id || r.ticket || '') + '</b> &middot; ' + esc(r.what || r.description || '') + '</p>').join('')
+    : '<p>None</p>';
+}
+
+async function main() {
+  const loaded = await loadData();
+  if (!loaded) {
+    document.getElementById('status').textContent = 'Could not load the factory data.';
+    return;
+  }
+  const { data, source } = loaded;
+  document.getElementById('status').textContent = 'Live factory data' + (data.generated_at ? ' (as of ' + data.generated_at + ')' : '');
+  renderRuns(data);
+  renderNow(data);
+  document.getElementById('foot').textContent = 'Source: ' + source + ' . Small two-head models only.';
+}
+
+main();
+setInterval(main, 300000);
+</script>
+</body>
+</html>
 """
 
-
-def block(title, items, empty="Nothing here yet."):
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    out = [f'<h2 id="{slug}">{esc(title)}</h2>']
-    if not items:
-        out.append(f'<p class="sub">{esc(empty)}</p>')
-    out.extend(items)
-    return "\n".join(out)
-
-
-def main():
-    data = json.loads(DATA.read_text(encoding="utf-8"))
-    ranking = (data.get("leaders") or {}).get("ranking") or []
-    small_rank = [r for r in ranking if r.get("size") == "Small"]
-    results = [r for r in data.get("results", []) if is_small(r)]
-    plan = [p for p in data.get("plan", []) if is_small(p)]
-    backlog = [b for b in data.get("backlog", []) if is_small(b)]
-
-    parts = []
-    parts.append('<h1>Small model factory</h1>')
-    parts.append('<p class="sub">Only the Small model (no Big or Tiny). A small static extract of '
-                 '<a href="factory.html">the full factory page</a>, rebuilt from pages/data/factory-curated.json '
-                 'by scripts/build_small_factory_page.py.</p>')
-
-    if small_rank:
-        rows = []
-        for r in small_rank[-12:][::-1]:
-            rows.append('<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td>'
-                        '<td class="num">%s</td><td class="num">%s</td></tr>' % (
-                            esc(r.get("id")), esc(r.get("date")), esc(r.get("name")),
-                            esc(r.get("variant", "")),
-                            esc("%.5f" % r["curve"]) if isinstance(r.get("curve"), (int, float)) else "",
-                            esc("%.5f" % r["instant"]) if isinstance(r.get("instant"), (int, float)) else ""))
-        table = ('<table><tr><th>id</th><th>date</th><th>name</th><th>variant</th>'
-                 '<th class="num">curve</th><th class="num">instant</th></tr>' + "".join(rows) + '</table>')
-        parts.append(block("Small leaders", [table], "No Small rows in the leaders table."))
-
-    now = []
-    for p in plan[:25]:
-        now.append('<div class="row"><div class="meta"><span class="tag">%s</span>%s</div>'
-                   '<div class="name">%s</div><div class="take">%s</div></div>' % (
-                       esc(p.get("id")), esc(p.get("when", "")), esc(plain(p.get("what"))),
-                       esc(plain(p.get("decides", "")))))
-    parts.append(block("Plan (Small)", now, "No Small plan items."))
-
-    res = []
-    for r in results[:80]:
-        takeaway = plain(r.get("takeaway") or (r.get("detail") or {}).get("takeaway") or "")
-        detail = r.get("detail") if isinstance(r.get("detail"), dict) else {}
-        res.append('<div class="row"><div class="meta"><span class="tag">%s</span>%s &middot; %s</div>'
-                   '<div class="name">%s</div><div class="take">%s</div></div>' % (
-                       esc(r.get("id")), esc(r.get("date", "")), esc(r.get("track", "")),
-                       esc(plain(r.get("name"))), esc(takeaway or plain(detail.get("verdict", "")))))
-    parts.append(block("Recent results (Small)", res, "No Small results."))
-
-    bl = []
-    for b in backlog[:30]:
-        text = b.get("what") or b.get("text") or b.get("title") or json.dumps(b)[:200]
-        bl.append('<div class="row"><div class="meta"><span class="tag">%s</span></div>'
-                  '<div class="take">%s</div></div>' % (esc(b.get("id", "")), esc(plain(text))))
-    parts.append(block("Backlog (Small)", bl, "No Small backlog items."))
-
-    page = ("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-            "<meta name=\"nav-label\" content=\"Small factory\">\n"
-            "<meta name=\"nav-order\" content=\"40\">\n"
-            "<title>Small model factory</title>\n<style>" + CSS + "</style>\n</head>\n<body>\n"
-            "<div class=\"wrap\">\n" + "\n".join(parts) + "\n</div>\n</body>\n</html>\n")
-    OUT.write_text(page, encoding="utf-8", newline="\n")
-    print("wrote", OUT, len(page), "bytes;", len(small_rank), "leader rows,", len(results), "results,", len(plan), "plan,", len(backlog), "backlog")
+def main() -> None:
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(TEMPLATE, encoding="utf-8", newline="\n")
+    print("wrote", OUT, len(TEMPLATE.encode("utf-8")), "bytes")
 
 
 if __name__ == "__main__":
