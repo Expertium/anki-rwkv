@@ -91,3 +91,20 @@ The row55 baseline plan maps to the first row: card rank 2 int8 + note rank 1 in
   Small from zero on the private dataset first (local RTX 4070: days).
 - Whether to run the QAT decay on the private/donations data (as MIT Small) or on the 10k
   dataset the released Small was trained on.
+
+## Update (after Andrew's 14:50 instructions)
+
+- Own experiments only, Small only. The other researcher's plan/queue/upstream data is not used
+  by our page or our runs; we only reuse his code.
+- Plan: retrain Small (w64) from zero on the machine GPU (RTX 4070 12 GB; repo .venv torch
+  2.9.1+cu128 sees CUDA) on the private dataset (default: the downloaded main snapshot,
+  C:\Users\Andrew\anki-revlogs-private), then QAT state-quant decay recipes.
+- Data reader `rwkv/data_processing.py::get_rwkv_data` needs revlogs/user_id=N/data.parquet with
+  day_offset, duration, rating, elapsed_days, elapsed_seconds (the HF private parquet has them);
+  review_time is not used, so no conversion is needed for a training read.
+- Trainer entry for a from-zero pass is still to be adapted: `scripts/expertium_decay.py`
+  (run/smoke, protocol.json + decay.json, architecture w64) on the sm234-read branch is tied to
+  the operator's harness (r01_queue.py, a sm174-run worktree, templates); a local runner script
+  that writes protocol.json/decay.json for the private dataset has to be built.
+- Page data: pages/data/small-factory.json (runs, current, next) is ours and is edited when our
+  runs start/finish.
