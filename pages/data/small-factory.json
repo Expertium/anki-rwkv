@@ -1,9 +1,13 @@
 {
-  "updated": "2027-01-01T12:05:00Z",
+  "updated": "2027-01-01T14:24:23Z",
   "runs": [],
-  "current": null,
-  "next": {
+  "current": {
     "id": "S01",
-    "what": "Small w64 from zero on the private dataset (baseline, no state quant)"
+    "what": "Small w64 (331k) from zero on the private dataset, epoch 1/1, batch 32,768 reviews (16 x 2,048), lr 7e-4 - pipeline smoke run",
+    "started": "17:27 UTC"
+  },
+  "next": {
+    "id": "S02",
+    "what": "Small w64 from zero, 10 constant epochs (same recipe), then quantized decay stages"
   }
 }
