@@ -13,6 +13,7 @@ A variant is selected by ONE key, the R01 track option `"architecture"`:
 Each field below mirrors one upstream environment switch, named in its comment. Upstream sources are pinned
 in expertium/upstream.json ("catch_up").
 """
+import os
 from dataclasses import dataclass, field, fields, replace
 
 from expertium.architecture import AnkiRWKVConfig, DEFAULT_ANKI_RWKV_CONFIG
@@ -40,10 +41,34 @@ _HEAD_DIM, _N_HEADS, _DROPOUT_SCALE = 16, 5, 0.5
 _DROPOUT, _DROPOUT_LONG, _DROPOUT_LAYER = 0.02 * _DROPOUT_SCALE, 0.05 * _DROPOUT_SCALE, 0.01 * _DROPOUT_SCALE
 
 
-def _w80_stream(n_layers, dropout, heads=_N_HEADS):
+_QMAX = {"int8": 127.0, "int4": 7.0, "int2": 1.0, "fp32": float("inf")}
+_SHORT = {"card_id": "card", "deck_id": "deck", "note_id": "note", "preset_id": "preset", "user_id": "user"}
+
+
+def _qat_env():
+    """State-QAT env for the w64/w80 presets, same syntax as expertium/architecture.py: RWKV_QAT_SCOPE=
+    "card:int8,note:int8"; RWKV_QAT_LOWRANK_SCOPE="card:2:int8,note:1:int8" (rank:factor-int-bits).
+    Returns {stream short name: RWKV7Config kwargs}."""
+    qat = {}
+    for entry in os.environ.get("RWKV_QAT_SCOPE", "").split(","):
+        name, _, level = entry.strip().partition(":")
+        if name in _SHORT.values() and level in _QMAX:
+            qat.setdefault(name, {})["state_qmax"] = _QMAX[level]
+    for entry in os.environ.get("RWKV_QAT_LOWRANK_SCOPE", "").split(","):
+        parts = entry.strip().split(":")
+        if len(parts) > 1 and parts[0] in _SHORT.values() and parts[1].isdigit():
+            level = parts[2] if len(parts) > 2 else "fp32"
+            qat.setdefault(parts[0], {}).update(state_lowrank_rank=int(parts[1]),
+                                                state_lowrank_fqmax=_QMAX[level])
+    if qat:
+        print("[QAT w64/w80] " + ", ".join(f"{n}: {d}" for n, d in sorted(qat.items())))
+    return qat
+
+
+def _w80_stream(n_layers, dropout, heads=_N_HEADS, **qat):
     return RWKV7Config(d_model=_HEAD_DIM * heads, n_heads=heads, n_layers=n_layers, layer_offset=0,
                        total_layers=n_layers, channel_mixer_factor=1.0, decay_lora=4, a_lora=4, v0_mix_amt_lora=2,
-                       gate_lora=4, dropout=dropout, dropout_layer=_DROPOUT_LAYER)
+                       gate_lora=4, dropout=dropout, dropout_layer=_DROPOUT_LAYER, **qat)
 
 
 def w80_config(heads=_N_HEADS, mult=4):
@@ -51,9 +76,12 @@ def w80_config(heads=_N_HEADS, mult=4):
     # rwkv.prepare_batch.prepare gathers streams in rwkv.architecture's tuple order (card, deck, note, preset, user)
     # for every model, so module i always processes that stream. Upstream iter 41 moved note before deck by
     # changing prepare(); iter 43 measured the order change as free (docs/EXPERTIUM_CATCH_UP.md).
-    modules = [("card_id", _w80_stream(2, _DROPOUT, heads)), ("deck_id", _w80_stream(4, _DROPOUT_LONG, heads)),
-               ("note_id", _w80_stream(1, _DROPOUT, heads)), ("preset_id", _w80_stream(3, _DROPOUT_LONG, heads)),
-               ("user_id", _w80_stream(3, _DROPOUT_LONG, heads))]
+    qat = _qat_env()
+    modules = [("card_id", _w80_stream(2, _DROPOUT, heads, **qat.get("card", {}))),
+               ("deck_id", _w80_stream(4, _DROPOUT_LONG, heads, **qat.get("deck", {}))),
+               ("note_id", _w80_stream(1, _DROPOUT, heads, **qat.get("note", {}))),
+               ("preset_id", _w80_stream(3, _DROPOUT_LONG, heads, **qat.get("preset", {}))),
+               ("user_id", _w80_stream(3, _DROPOUT_LONG, heads, **qat.get("user", {})))]
     return AnkiRWKVConfig(d_model=_HEAD_DIM * heads, modules=modules, dropout=_DROPOUT, num_curves=128, num_points=128,
                           head_fc_mult=mult, features_fc_mult=mult)
 
