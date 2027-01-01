@@ -181,15 +181,19 @@ def set_host_qos(worker_pids, main_priority=None, worker_qos=None):
         handle = kernel32.OpenProcess(set_information | query_limited, False, pid)
         if not handle:
             raise OSError(ctypes.get_last_error(), f"OpenProcess failed for {pid}")
+        unsupported = False
         try:
             before = Throttling(1, 0, 0)
             queried = kernel32.GetProcessInformation(handle, power_throttling, ctypes.byref(before), ctypes.sizeof(before))
-            # Take control of EXECUTION_SPEED and IGNORE_TIMER_RESOLUTION with both state bits clear: never throttle.
-            wanted = Throttling(1, 0x1 | 0x4, 0)
-            if eco_workers and pid != os.getpid():
-                wanted = Throttling(1, 0x1, 0x1)
-            if not kernel32.SetProcessInformation(handle, power_throttling, ctypes.byref(wanted), ctypes.sizeof(wanted)):
-                raise OSError(ctypes.get_last_error(), f"SetProcessInformation(ProcessPowerThrottling) failed for {pid}")
+            # Windows 10 has no ProcessPowerThrottling (ERROR_INVALID_PARAMETER): leave the throttling state as is.
+            unsupported = not queried and ctypes.get_last_error() == 87
+            if not unsupported:
+                # Take control of EXECUTION_SPEED and IGNORE_TIMER_RESOLUTION with both state bits clear: never throttle.
+                wanted = Throttling(1, 0x1 | 0x4, 0)
+                if eco_workers and pid != os.getpid():
+                    wanted = Throttling(1, 0x1, 0x1)
+                if not kernel32.SetProcessInformation(handle, power_throttling, ctypes.byref(wanted), ctypes.sizeof(wanted)):
+                    raise OSError(ctypes.get_last_error(), f"SetProcessInformation(ProcessPowerThrottling) failed for {pid}")
         finally:
             kernel32.CloseHandle(handle)
         process = psutil.Process(pid)
@@ -201,7 +205,7 @@ def set_host_qos(worker_pids, main_priority=None, worker_qos=None):
         processes.append({"pid": pid, "role": "main" if pid == os.getpid() else "worker",
                           "previous_throttling": {"control_mask": before.control, "state_mask": before.state} if queried else None,
                           "previous_priority_class": previous_priority, "priority_class": int(process.nice()),
-                          **({"throttling": "eco"} if eco else {})})
+                          **({"throttling": "unsupported" if unsupported else "eco"} if (eco or unsupported) else {})})
     coarsest, finest, current = wintypes.ULONG(), wintypes.ULONG(), wintypes.ULONG()
     status = ctypes.WinDLL("ntdll").NtQueryTimerResolution(ctypes.byref(coarsest), ctypes.byref(finest), ctypes.byref(current))
     return {"mode": "main_high_unthrottled" if main_priority == "high" else "above_normal_unthrottled", "processes": processes,

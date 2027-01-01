@@ -1,13 +1,13 @@
 {
-  "updated": "2027-01-01T14:24:23Z",
-  "runs": [],
-  "current": {
-    "id": "S01",
-    "what": "Small w64 (331k) from zero on the private dataset, epoch 1/1, batch 32,768 reviews (16 x 2,048), lr 7e-4 - pipeline smoke run",
-    "started": "17:27 UTC"
-  },
-  "next": {
-    "id": "S02",
-    "what": "Small w64 from zero, 10 constant epochs (same recipe), then quantized decay stages"
-  }
+ "updated": "2027-01-01T15:00:00Z",
+ "runs": [],
+ "current": {
+  "id": "S01",
+  "what": "Small w64 from zero, 10 constant epochs (lr 7e-4), private dataset (8,499 train donors), end_to_start_intervals on - epoch 1/10",
+  "started": "2027-01-01 17:35"
+ },
+ "next": {
+  "id": "S01-decay",
+  "what": "QAT decay-stage recipes, each a separate run: card rank-2 int8 + note rank-1 int8 + int4 shifts (E1 tail penalty), then rank-1 / int4-factor / shift-bit variants"
+ }
 }
