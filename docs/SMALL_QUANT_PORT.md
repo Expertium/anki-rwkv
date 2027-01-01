@@ -108,3 +108,15 @@ The row55 baseline plan maps to the first row: card rank 2 int8 + note rank 1 in
   that writes protocol.json/decay.json for the private dataset has to be built.
 - Page data: pages/data/small-factory.json (runs, current, next) is ours and is edited when our
   runs start/finish.
+
+
+## Run watcher (added 2027-01-01)
+
+`scripts/run_watcher.py --run artifacts/small-runs/s01` polls each epoch's
+`result.json` (`running` -> `evaluating` -> `complete`/`failed`) under
+`<run>/epoch-NN/expertium/E89-F65e-F77a/`, and sends one Discord message per finished epoch
+(via `scripts/discord_notify.py`, the discord-MCP venv python, target Clanki, sender "RWKV research"),
+which wakes this session. If the `small_run.py run` process is gone while epochs remain, it
+relaunches it and says so; on a failed/stopped epoch it reports and stops; after the last epoch it
+sends one "ALL EPOCHS DONE" message and exits. State: `<run>/watcher_state.json`, log
+`<run>/watcher.log`. Started via WMI (Win32_Process.Create) so it survives a Goose restart.
