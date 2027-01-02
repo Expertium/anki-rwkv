@@ -1,9 +1,9 @@
 {
- "updated": "2027-01-02T10:05:00Z",
+ "updated": "2027-01-02T14:10:00Z",
  "runs": [],
  "current": {
   "id": "S01",
-  "what": "Small w64 from zero, 10 constant epochs (lr 7e-4), end_to_start_intervals on, 256-review card cap - epoch 5/10 (validation after each epoch on the stopping donors: 1: curve 0.37372 / instant 0.36391; 2: curve 0.37272 / instant 0.35935; 3: curve 0.37183 / instant 0.35881; 4: curve 0.37103 / instant 0.35913)",
+  "what": "Small w64 from zero, 10 constant epochs (lr 7e-4), end_to_start_intervals on, 256-review card cap - epoch 6/10 (validation after each epoch on the stopping donors: 1: curve 0.37372 / instant 0.36391; 2: curve 0.37272 / instant 0.35935; 3: curve 0.37183 / instant 0.35881; 4: curve 0.37103 / instant 0.35913; 5: curve 0.36889 / instant 0.35718)",
   "started": "2027-01-01 20:03 (+03:00)"
  },
  "next": {
