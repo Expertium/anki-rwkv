@@ -81,8 +81,11 @@ def main():
     log_path = run / "watcher.log"
 
     def log(text):
-        with open(log_path, "a", encoding="utf-8") as fh:
-            fh.write(f"{datetime.now(timezone.utc).isoformat()} {text}\n")
+        try:
+            with open(log_path, "a", encoding="utf-8") as fh:
+                fh.write(f"{datetime.now(timezone.utc).isoformat()} {text}\n")
+        except OSError:
+            pass  # e.g. PermissionError on watcher.log must never stop the watcher
 
     state = {"notified": {}, "finished_notified": False, "relaunches": 0}
     if state_path.exists():
