@@ -26,11 +26,11 @@
 <h1>Small factory</h1>
 <p class="hint" id="status">Loading...</p>
 
-<h2>Small state size (per card, quantized)</h2>
+<h2>Small state size</h2>
 <table>
  <thead><tr><th>Model</th><th class="num">Card</th><th class="num">Note</th><th class="num">Per card + note</th></tr></thead>
  <tbody>
-  <tr><td>Small, shipped compact state</td><td class="num">1,521 B</td><td class="num">1,315 B</td><td class="num">2,836 B</td></tr>
+  <tr><td>Small, shipped quantized state</td><td class="num">1,521 B</td><td class="num">1,315 B</td><td class="num">2,836 B</td></tr>
   <tr><td>Small, unquantized (float32)</td><td class="num">8,960 B</td><td class="num">4,608 B</td><td class="num">13,568 B</td></tr>
   <tr><td>Big, unquantized (float32)</td><td class="num">52,224 B</td><td class="num">34,816 B</td><td class="num">87,040 B</td></tr>
  </tbody>
@@ -41,6 +41,19 @@
 <div id="current"></div>
 <h2>Next run</h2>
 <div id="next"></div>
+
+<h2>Dataset</h2>
+<p>Private dataset (anki-revlogs-private Hugging Face snapshot, 2027-01-01). Answer-time only: the review duration is used as an input feature (masked to 0 for the review being predicted), and intervals are end-to-start (review duration subtracted). Each card's review history is capped at its first 256 reviews.</p>
+<table>
+ <thead><tr><th>Split</th><th class="num">Donors</th><th>Use</th></tr></thead>
+ <tbody>
+  <tr><td>train</td><td class="num">8,499</td><td>training, 764,577,897 reviews per epoch</td></tr>
+  <tr><td>validation (stopping)</td><td class="num">302</td><td>scored after every epoch</td></tr>
+  <tr><td>test</td><td class="num">704</td><td>scored after the last epoch</td></tr>
+ </tbody>
+</table>
+<p class="hint">9,505 donors and 798,603,149 reviews in total after the 256-review cap (0.19% of reviews cut). The snapshot also contains 748 left-out and 1,266 new donors, which these runs do not use.</p>
+
 <p class="foot" id="foot"></p>
 </main>
 <script>
