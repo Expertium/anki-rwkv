@@ -55,7 +55,7 @@ HTML = r"""<!doctype html>
 <div id="next"></div>
 
 <h2>Dataset</h2>
-<p>Private dataset (anki-revlogs-private Hugging Face snapshot, 2027-01-01). Answer-time only: the review duration is used as an input feature (masked to 0 for the review being predicted), and intervals are end-to-start (review duration subtracted). Each card's review history is capped at its first 256 reviews.</p>
+<p>Private dataset (anki-revlogs-private Hugging Face snapshot, 2027-01-01). The review duration is used as an input feature (masked to 0 for the review being predicted), and intervals are end-to-start (review duration subtracted). Each card's review history is capped at its first 256 reviews.</p>
 <table>
  <thead><tr><th>Split</th><th class="num">Donors</th><th>Use</th></tr></thead>
  <tbody>
@@ -72,6 +72,13 @@ HTML = r"""<!doctype html>
 const SRC = 'data/small-factory.json';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+function fmtUpdated(s) {
+  const d = new Date(s);
+  if (!s || isNaN(d)) return 'unknown';
+  const p = (n) => String(n).padStart(2, '0');
+  return p(d.getUTCDate()) + '-' + p(d.getUTCMonth() + 1) + '-' + d.getUTCFullYear() + ', ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ' UTC';
+}
+
 async function load() {
   const r = await fetch(SRC + '?t=' + Date.now(), { cache: 'no-store' });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -86,8 +93,8 @@ function render(data) {
   document.getElementById('next').innerHTML = data.next
     ? '<p><b>' + esc(data.next.id) + '</b> ' + esc(data.next.what || '') + '</p>'
     : '<p>None</p>';
-  document.getElementById('status').textContent = 'Updated ' + (data.updated || 'unknown');
-  document.getElementById('foot').textContent = 'Our own two-head (Instant + Curve) Small runs only. Data: data/small-factory.json';
+  document.getElementById('status').textContent = 'Updated on ' + fmtUpdated(data.updated);
+  document.getElementById('foot').textContent = 'Our own two-head (Instant + Curve) Small runs only.';
 }
 
 load().then((d) => {
